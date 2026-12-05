@@ -31,6 +31,7 @@ export interface UpdateNotice {
   current: string
   latest: string
   url: string
+  changes: { version: string; notes: string[] }[]
 }
 
 export interface UploadItem {
@@ -42,6 +43,8 @@ export interface UploadItem {
   /** Bytes already stored on the drives; set once the file has reached the engine. */
   stored?: number
   storedTotal?: number
+  /** Waiting its turn: listed up front, started once the ones before it finish. */
+  queued?: boolean
   error?: string
   done?: boolean
 }

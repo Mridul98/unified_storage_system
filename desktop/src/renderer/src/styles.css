@@ -361,6 +361,14 @@ p { margin: 6px 0; }
 }
 .job-text { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .job-banner .btn { padding: 3px 10px; }
+.update-banner { flex: none; }
+.update-notes {
+  background: var(--hover); border-bottom: 1px solid var(--hair);
+  padding: 4px 16px 12px 42px; max-height: 240px; overflow-y: auto;
+}
+.update-notes ul { margin: 4px 0 10px; padding-left: 18px; }
+.update-notes li { margin: 2px 0; }
+.update-why { margin: 4px 0 10px; color: var(--muted, inherit); }
 
 .toasts {
   position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%);

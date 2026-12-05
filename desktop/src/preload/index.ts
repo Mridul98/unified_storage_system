@@ -5,6 +5,7 @@ export interface UpdateInfo {
   latest: string
   url: string
   available: boolean
+  changes: { version: string; notes: string[] }[]
 }
 
 export type BackendState = 'starting' | 'ready' | 'crashed' | 'stopped'

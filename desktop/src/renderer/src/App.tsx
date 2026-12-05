@@ -133,7 +133,9 @@ function UploadQueue(): ReactNode {
           <span className="uq-status">
             {u.error
               ? u.error
-              : u.done
+              : u.queued
+                ? 'Waiting…'
+                : u.done
                 ? u.kind === 'download'
                   ? 'Saved'
                   : 'Done'
@@ -277,19 +279,48 @@ function PairingRequests(): ReactNode {
 /** Reminds people to keep a copy of the key: without it a lost computer means lost files. */
 function UpdateBanner(): ReactNode {
   const { update, dismissUpdate } = useStore()
+  const [open, setOpen] = useState(false)
   if (!update) return null
+  const hasNotes = update.changes.some((c) => c.notes.length > 0)
   return (
-    <div className="job-banner">
-      <Icon name="download" size={16} />
-      <span className="job-text">
-        UniDrive {update.latest} is available (you have {update.current}).
-      </span>
-      <a className="btn primary" href={update.url} target="_blank" rel="noreferrer">
-        Download
-      </a>
-      <button className="btn" onClick={dismissUpdate}>
-        Not now
-      </button>
+    <div className="update-banner">
+      <div className="job-banner">
+        <Icon name="download" size={16} />
+        <span className="job-text">
+          UniDrive {update.latest} is available (you have {update.current}).
+        </span>
+        {hasNotes && (
+          <button className="btn" onClick={() => setOpen((o) => !o)}>
+            {open ? 'Hide what\u2019s new' : 'What\u2019s new'}
+          </button>
+        )}
+        <a className="btn primary" href={update.url} target="_blank" rel="noreferrer">
+          Download
+        </a>
+        <button className="btn" onClick={dismissUpdate}>
+          Not now
+        </button>
+      </div>
+      {open && (
+        <div className="update-notes">
+          <p className="update-why">
+            Updating gets you these improvements and fixes. Your files and accounts stay as they
+            are.
+          </p>
+          {update.changes
+            .filter((c) => c.notes.length > 0)
+            .map((c) => (
+              <div key={c.version}>
+                <b>Version {c.version}</b>
+                <ul>
+                  {c.notes.map((n, i) => (
+                    <li key={i}>{n}</li>
+                  ))}
+                </ul>
+              </div>
+            ))}
+        </div>
+      )}
     </div>
   )
 }

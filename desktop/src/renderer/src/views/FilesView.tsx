@@ -186,6 +186,18 @@ export function FilesView(): ReactNode {
   const uploadFiles = useCallback(
     async (picked: Picked[], dirs: string[] = []) => {
       if (!api || (picked.length === 0 && dirs.length === 0)) return
+      // List everything in the transfers panel straight away; each starts when its turn comes.
+      const jobs = picked.map((p) => ({ ...p, id: uploadSeq++ }))
+      setUploads((u) => [
+        ...u,
+        ...jobs.map(({ file, dir, id }) => ({
+          id,
+          name: dir ? `${dir}/${file.name}` : file.name,
+          loaded: 0,
+          total: file.size,
+          queued: true
+        }))
+      ])
       // Recreate dropped folders first (parents before children). One that already exists is fine.
       const wanted = new Set<string>(dirs)
       for (const p of picked) {
@@ -203,16 +215,15 @@ export function FilesView(): ReactNode {
           }
         }
       }
-      for (const { file: f, dir: sub } of picked) {
-        if ([...failedDirs].some((d) => sub === d || sub.startsWith(d + '/'))) continue
-        const target = sub ? joinPath(cwd, sub) : cwd
-        const id = uploadSeq++
-        setUploads((u) => [
-          ...u,
-          { id, name: sub ? `${sub}/${f.name}` : f.name, loaded: 0, total: f.size }
-        ])
+      for (const { file: f, dir: sub, id } of jobs) {
         const patch = (p: Partial<UploadItem>): void =>
           setUploads((u) => u.map((x) => (x.id === id ? { ...x, ...p } : x)))
+        if ([...failedDirs].some((d) => sub === d || sub.startsWith(d + '/'))) {
+          patch({ queued: false, error: `Skipped: couldn't create its folder "${sub}"`, done: true })
+          continue
+        }
+        const target = sub ? joinPath(cwd, sub) : cwd
+        patch({ queued: false })
         const explain = (e: unknown): string => {
           const msg = e instanceof Error ? e.message : String(e)
           return `Couldn't upload "${f.name}" (${fmtBytes(f.size)}) to ${target}: ${msg}`
@@ -284,20 +295,23 @@ export function FilesView(): ReactNode {
    */
   const fetchTracked = useCallback(
     async (
-      entry: Entry
+      entry: Entry,
+      queuedId?: number
     ): Promise<{ name: string; data: ArrayBuffer; finish: () => void }> => {
       if (!api) throw new Error('Not connected to the engine.')
-      const id = uploadSeq++
-      setUploads((u) => [
-        ...u,
-        { id, kind: 'download', name: entry.name, loaded: 0, total: entry.size }
-      ])
+      const id = queuedId ?? uploadSeq++
+      if (queuedId === undefined)
+        setUploads((u) => [
+          ...u,
+          { id, kind: 'download', name: entry.name, loaded: 0, total: entry.size }
+        ])
       const patch = (p: Partial<UploadItem>): void =>
         setUploads((u) => u.map((x) => (x.id === id ? { ...x, ...p } : x)))
       const clearSoon = (): void => {
         window.setTimeout(() => setUploads((u) => (u.every((x) => x.done) ? [] : u)), 4000)
       }
       try {
+        patch({ queued: false })
         const got = await api.download(entry.path, (stored, storedTotal) =>
           patch({ stored, storedTotal })
         )
@@ -356,14 +370,27 @@ export function FilesView(): ReactNode {
         }
         for (const it of items) await walk(it, '')
         if (files.length > 200 && !window.confirm(`Download ${files.length} files?`)) return
+        // Show every file in the transfers panel now; they download one after another.
+        const ids = files.map(() => uploadSeq++)
+        setUploads((u) => [
+          ...u,
+          ...files.map(({ entry }, i) => ({
+            id: ids[i],
+            kind: 'download' as const,
+            name: entry.name,
+            loaded: 0,
+            total: entry.size,
+            queued: true
+          }))
+        ])
         let done = 0
-        for (const { entry, rel } of files) {
+        for (const [i, { entry, rel }] of files.entries()) {
           setJob({
             text: `Downloading ${done + 1} of ${files.length}: ${entry.name}`,
             jobId: null
           })
           try {
-            const { data, finish } = await fetchTracked(entry)
+            const { data, finish } = await fetchTracked(entry, ids[i])
             await window.ud.writeInto(rel, data)
             finish()
             done += 1
